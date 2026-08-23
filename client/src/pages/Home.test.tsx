@@ -75,11 +75,14 @@ describe("Home archive recovery", () => {
     mockTrendingUseQuery.mockReturnValue({ data: [], isLoading: false, isFetching: false, error: null });
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("audio", { status: 200, headers: { "Content-Type": "audio/mp4" } })));
+    vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:signal-room-download"), revokeObjectURL: vi.fn() });
   });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
   });
 
@@ -284,7 +287,8 @@ describe("Home archive recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close full-screen player" }));
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
     expect(screen.getByText(/160kbps/i)).toBeInTheDocument();
-    expect(clickSpy).toHaveBeenCalled();
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(tunedTrack.downloadUrls![0].url, expect.anything()));
+    await waitFor(() => expect(clickSpy).toHaveBeenCalled());
     clickSpy.mockRestore();
   });
 

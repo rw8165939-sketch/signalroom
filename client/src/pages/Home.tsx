@@ -326,15 +326,34 @@ export default function Home() {
 
   function retrySearch() { void archiveSearch.refetch(); }
 
-  function downloadTrack(track: Track, quality: string, url: string) {
+  async function downloadTrack(track: Track, quality: string, url: string) {
     const suffix = quality === "Preview" ? "m4a" : "mp3";
     const name = `${track.title} - ${track.artist}`.replace(/[/\\?%*:|"<>]/g, "").slice(0, 120);
-    const anchor = document.createElement("a");
-    anchor.href = `/api/download?url=${encodeURIComponent(url)}&name=${encodeURIComponent(`${name} (${quality}).${suffix}`)}`;
-    anchor.download = `${name} (${quality}).${suffix}`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
+    const filename = `${name} (${quality}).${suffix}`;
+    try {
+      // Large 320kbps tracks can exceed a serverless function response limit.
+      // Saavn's media host exposes CORS, so fetch the listener-authorized source
+      // directly and turn it into a same-origin blob download instead.
+      const response = await fetch(url, { headers: { Accept: "audio/mpeg,audio/*;q=0.9,*/*;q=0.1" } });
+      if (!response.ok) throw new Error("Audio transfer failed");
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch {
+      // Preserve a usable route for a source host that does not permit CORS.
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.target = "_blank";
+      anchor.rel = "noreferrer";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    }
     setDownloads(existing => [{ id: `${track.id}-${quality}-${Date.now()}`, track, quality, downloadedAt: new Date().toLocaleString() }, ...existing].slice(0, 30));
     setDownloadTarget(null);
   }

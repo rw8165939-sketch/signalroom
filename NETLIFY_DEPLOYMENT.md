@@ -2,6 +2,10 @@
 
 This project includes a **Vite frontend** plus server-backed archive search and download routes. The included `netlify/functions/api.ts` adapter runs the existing tRPC search routes and `/api/download` proxy as a Netlify Function. The included `netlify.toml` rewrites `/api/*` requests to that function and serves the Vite single-page app from `dist/public`.
 
+## Download delivery
+
+Signal/Room downloads approved audio sources directly in the browser whenever the source exposes CORS access. This avoids Netlify Function response-size limits for larger 320kbps files. The `/api/download` route remains available for compatible smaller transfers, but normal downloads do not depend on sending the audio bytes through a serverless function.
+
 ## Use the supplied export ZIP
 
 Extract the ZIP, then deploy the **project directory** through a Git repository or the Netlify CLI. **Do not use browser drag-and-drop/Netlify Drop for this app.** That route publishes the frontend files but does not deploy the required serverless API function, which causes the player to report an untransformable server response.

@@ -91,5 +91,9 @@
 - [x] Add a regression test for pointer interaction at the exact progress-bar endpoint.
 - [x] Keep full catalog runtimes visible while using media duration only to protect seek operations.
 - [x] Add regression coverage for full catalog duration display plus endpoint seek safety.
-- [ ] Package a fresh GitHub-and-Netlify deployment ZIP with the current playback fixes.
-- [ ] Verify the refreshed deployment archive contains the serverless function, configuration, and current source.
+- [x] Package a fresh GitHub-and-Netlify deployment ZIP with the current playback fixes.
+- [x] Verify the refreshed deployment archive contains the serverless function, configuration, and current source.
+- [x] Diagnose and locally repair the Netlify browser download failure by moving normal audio delivery to the CORS-enabled browser path.
+- [x] Add regression coverage for the browser-direct audio download response and generated file link.
+- [ ] Package, deploy, and live-verify the browser-direct download fix on Netlify without a server error.
+- [ ] Package a refreshed GitHub-and-Netlify ZIP containing the browser-direct download repair.
