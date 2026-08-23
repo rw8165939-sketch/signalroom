@@ -1,3 +1,5 @@
+import { searchArchive, type SaavnTrack } from "./saavn";
+
 export type TrendingTrack = {
   id: string;
   title: string;
@@ -10,7 +12,7 @@ export type TrendingTrack = {
   audioUrl: string;
   downloadUrls: Array<{ quality: string; url: string }>;
   catalogUrl: string;
-  source: "iTunes preview";
+  source: "iTunes preview" | "JioSaavn stream";
 };
 
 type ITunesResult = {
@@ -48,6 +50,41 @@ export function mapTrendingResults(results: ITunesResult[]): TrendingTrack[] {
   }));
 }
 
+function normalizeMatch(value: string) {
+  return value.toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function chooseArchiveMatch(track: TrendingTrack, candidates: SaavnTrack[]) {
+  const title = normalizeMatch(track.title);
+  const artist = normalizeMatch(track.artist);
+  return candidates.find(candidate => {
+    const candidateTitle = normalizeMatch(candidate.title);
+    const candidateArtist = normalizeMatch(candidate.artist);
+    return (candidateTitle.includes(title) || title.includes(candidateTitle))
+      && (candidateArtist.includes(artist) || artist.includes(candidateArtist));
+  }) ?? candidates[0];
+}
+
+export async function enrichTrendingWithArchive(
+  tracks: TrendingTrack[],
+  lookup: (query: string, limit: number) => Promise<SaavnTrack[]> = searchArchive,
+): Promise<TrendingTrack[]> {
+  return Promise.all(tracks.map(async track => {
+    try {
+      const match = chooseArchiveMatch(track, await lookup(`${track.title} ${track.artist}`, 3));
+      if (!match?.audioUrl) return track;
+      return {
+        ...track,
+        audioUrl: match.audioUrl,
+        downloadUrls: match.downloadUrls,
+        source: "JioSaavn stream" as const,
+      };
+    } catch {
+      return track;
+    }
+  }));
+}
+
 export async function getDailyTop10() {
   if (cached && cached.expiresAt > Date.now()) return cached.tracks;
 
@@ -58,7 +95,7 @@ export async function getDailyTop10() {
   if (!response.ok) throw new Error("The daily top 10 is temporarily unavailable.");
 
   const payload = (await response.json()) as { results?: ITunesResult[] };
-  const tracks = mapTrendingResults(payload.results ?? []);
+  const tracks = await enrichTrendingWithArchive(mapTrendingResults(payload.results ?? []));
   cached = { tracks, expiresAt: Date.now() + CACHE_MS };
   return tracks;
 }

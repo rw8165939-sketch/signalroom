@@ -68,6 +68,7 @@ function TrackArtwork({ track, className = "" }: { track?: Track | null; classNa
 
 export default function Home() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blockAutoAdvanceRef = useRef(false);
   const [view, setView] = useState<View>("home");
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -76,6 +77,7 @@ export default function Home() {
   const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState<number | null>(null);
   const [volume, setVolume] = useState(0.82);
   const [frequency, setFrequency] = useState(96.4);
   const [activeProgramme, setActiveProgramme] = useState("night");
@@ -108,14 +110,27 @@ export default function Home() {
   const isSearching = Boolean(submittedSearch) && (isSearchTransitioning || (!archiveSearch.data && (archiveSearch.isLoading || archiveSearch.isFetching)));
   const searchError = !isSearchTransitioning && submittedSearch ? archiveSearch.error?.message ?? "" : "";
   const activeSource = view === "home" ? trendingTracks : view === "library" ? Object.values(savedTracks) : view === "history" ? historyTracks : collectionTracks.length ? collectionTracks : artistQueue.length ? artistQueue : tracks;
-  const queue = useMemo(
-    () => (currentTrack ? [currentTrack, ...activeSource.filter(track => track.id !== currentTrack.id)] : activeSource),
-    [activeSource, currentTrack],
-  );
+  const queue = useMemo(() => activeSource, [activeSource]);
   const activeIndex = queue.findIndex(track => track.id === currentTrack?.id);
   const trackDuration = currentTrack?.duration || 0;
-  const progress = trackDuration ? Math.min(100, (elapsed / trackDuration) * 100) : 0;
+  const playbackDuration = trackDuration;
+  const progress = playbackDuration ? Math.min(100, (elapsed / playbackDuration) * 100) : 0;
   const downloadChoices = currentTrack?.downloadUrls ?? [];
+  const rememberMediaDuration = (event: React.SyntheticEvent<HTMLAudioElement>) => {
+    const nextDuration = event.currentTarget.duration;
+    if (Number.isFinite(nextDuration) && nextDuration > 0) setMediaDuration(nextDuration);
+  };
+  const seekWithinTrack = (next: number) => {
+    const audioDuration = audioRef.current?.duration;
+    const actualDuration = mediaDuration ?? (Number.isFinite(audioDuration) && (audioDuration ?? 0) > 0 ? audioDuration : playbackDuration);
+    if (!actualDuration) return;
+    const endBuffer = Math.max(0.25, Math.min(1, actualDuration * 0.02));
+    const safeEnd = Math.max(0, actualDuration - endBuffer);
+    const bounded = Math.max(0, Math.min(next, safeEnd));
+    blockAutoAdvanceRef.current = next >= safeEnd;
+    setElapsed(bounded);
+    if (audioRef.current) audioRef.current.currentTime = bounded;
+  };
 
   useEffect(() => { window.localStorage.setItem("signal-room:saved", JSON.stringify(savedTracks)); }, [savedTracks]);
   useEffect(() => { window.localStorage.setItem("signal-room:history", JSON.stringify(historyTracks)); }, [historyTracks]);
@@ -155,6 +170,8 @@ export default function Home() {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !currentTrack?.audioUrl) return;
+    blockAutoAdvanceRef.current = false;
+    setMediaDuration(null);
     audio.src = currentTrack.audioUrl;
     audio.volume = volume;
     setElapsed(0);
@@ -191,17 +208,38 @@ export default function Home() {
       return;
     }
     if (!audio) return;
-    if (audio.paused) audio.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    if (audio.paused) {
+      blockAutoAdvanceRef.current = false;
+      audio.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    }
     else { audio.pause(); setIsPlaying(false); }
   }
 
   function moveTrack(direction: 1 | -1) {
     if (!queue.length) return;
-    const nextIndex = isShuffled ? Math.floor(Math.random() * queue.length) : (Math.max(0, activeIndex) + direction + queue.length) % queue.length;
+    const nextIndex = isShuffled
+      ? Math.floor(Math.random() * queue.length)
+      : activeIndex < 0
+        ? (direction > 0 ? 0 : queue.length - 1)
+        : (activeIndex + direction + queue.length) % queue.length;
     selectTrack(queue[nextIndex]);
   }
 
   function onTrackEnded() {
+    if (blockAutoAdvanceRef.current) {
+      blockAutoAdvanceRef.current = false;
+      const audio = audioRef.current;
+      const observedDuration = audio?.duration ?? 0;
+      const finalDuration = Number.isFinite(observedDuration) && observedDuration > 0 ? observedDuration : playbackDuration;
+      const pausedAt = Math.max(0, finalDuration - Math.max(0.25, Math.min(1, finalDuration * 0.02)));
+      if (audio) {
+        audio.pause();
+        audio.currentTime = pausedAt;
+      }
+      setElapsed(pausedAt);
+      setIsPlaying(false);
+      return;
+    }
     if (isRepeated && audioRef.current) {
       audioRef.current.currentTime = 0;
       audioRef.current.play().catch(() => setIsPlaying(false));
@@ -319,7 +357,7 @@ export default function Home() {
 
   return (
     <div className="signal-app min-h-screen overflow-x-hidden pb-[12.5rem] text-[#f5efe3] sm:pb-[13.5rem] lg:pb-36">
-      <audio ref={audioRef} onTimeUpdate={event => setElapsed(event.currentTarget.currentTime)} onEnded={onTrackEnded} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+      <audio ref={audioRef} onLoadedMetadata={rememberMediaDuration} onDurationChange={rememberMediaDuration} onTimeUpdate={event => setElapsed(event.currentTarget.currentTime)} onEnded={onTrackEnded} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
       <div className="noise-layer pointer-events-none fixed inset-0 z-0" />
 
       <aside className="station-rail fixed inset-y-0 left-0 z-30 hidden w-[92px] flex-col items-center border-r border-white/10 bg-[#121312]/85 px-3 py-7 backdrop-blur-xl lg:flex">
@@ -382,9 +420,9 @@ export default function Home() {
         </div>
       </main>
 
-      <PlayerDeck currentTrack={currentTrack} isPlaying={isPlaying} saved={currentTrack ? Boolean(savedTracks[currentTrack.id]) : false} elapsed={elapsed} duration={trackDuration} progress={progress} volume={volume} isShuffled={isShuffled} isRepeated={isRepeated} onPlay={togglePlay} onPrevious={() => moveTrack(-1)} onNext={() => moveTrack(1)} onSave={() => currentTrack && toggleSave(currentTrack)} onShuffle={() => setIsShuffled(value => !value)} onRepeat={() => setIsRepeated(value => !value)} onProgress={next => { setElapsed(next); if (audioRef.current) audioRef.current.currentTime = next; }} onVolume={setVolume} onExpand={() => setIsPlayerOpen(true)} />
+      <PlayerDeck currentTrack={currentTrack} isPlaying={isPlaying} saved={currentTrack ? Boolean(savedTracks[currentTrack.id]) : false} elapsed={elapsed} duration={playbackDuration} progress={progress} volume={volume} isShuffled={isShuffled} isRepeated={isRepeated} onPlay={togglePlay} onPrevious={() => moveTrack(-1)} onNext={() => moveTrack(1)} onSave={() => currentTrack && toggleSave(currentTrack)} onShuffle={() => setIsShuffled(value => !value)} onRepeat={() => setIsRepeated(value => !value)} onProgress={seekWithinTrack} onVolume={setVolume} onExpand={() => setIsPlayerOpen(true)} />
 
-      {isPlayerOpen && <FullPlayer currentTrack={currentTrack} queue={queue} isPlaying={isPlaying} elapsed={elapsed} duration={trackDuration} progress={progress} volume={volume} onClose={() => setIsPlayerOpen(false)} onPlay={togglePlay} onPrevious={() => moveTrack(-1)} onNext={() => moveTrack(1)} onSelectTrack={selectTrack} onProgress={next => { setElapsed(next); if (audioRef.current) audioRef.current.currentTime = next; }} onVolume={setVolume} onOpenDownload={() => currentTrack && setDownloadTarget(currentTrack)} />}
+      {isPlayerOpen && <FullPlayer currentTrack={currentTrack} queue={queue} isPlaying={isPlaying} elapsed={elapsed} duration={playbackDuration} progress={progress} volume={volume} onClose={() => setIsPlayerOpen(false)} onPlay={togglePlay} onPrevious={() => moveTrack(-1)} onNext={() => moveTrack(1)} onSelectTrack={selectTrack} onProgress={seekWithinTrack} onVolume={setVolume} onOpenDownload={() => currentTrack && setDownloadTarget(currentTrack)} />}
       {downloadTarget && <DownloadDialog track={downloadTarget} onClose={() => setDownloadTarget(null)} onDownload={downloadTrack} />}
     </div>
   );
@@ -448,10 +486,10 @@ function HistorySection({ tracks, onPlay, onClear }: { tracks: Track[]; onPlay: 
 
 function TrackRow({ track, index, active = false, saved = false, showCatalog = false, onPlay, onSave }: { track: Track; index: number; active?: boolean; saved?: boolean; showCatalog?: boolean; onPlay: () => void; onSave: () => void }) {
   const playFromRow = (event: React.MouseEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest("button, a")) return;
+    if ((event.target as HTMLElement).closest("[data-track-row-control]")) return;
     onPlay();
   };
-  return <article onClick={playFromRow} className={`track-row group cursor-pointer ${active ? "is-active" : ""}`}><span className="w-6 font-mono text-[11px] text-[#8d887e]">{String(index + 1).padStart(2, "0")}</span><button onClick={onPlay} className="relative h-12 w-12 shrink-0 overflow-hidden bg-[#242521]" aria-label={`Play ${track.title}`}><TrackArtwork track={track} className="h-full w-full transition duration-300 group-hover:scale-105" /><span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100"><Play size={17} fill="white" /></span></button><div className="min-w-0 flex-1"><p className="truncate font-medium text-[#f5efe3]">{track.title}</p><p className="mt-0.5 truncate text-sm text-[#aaa396]">{track.artist}</p></div><p className="hidden w-[20%] truncate text-sm text-[#aaa396] md:block">{track.album}</p><p className="hidden w-16 font-mono text-[10px] uppercase tracking-[.1em] text-[#a8b59a] sm:block">{track.language || track.year || "—"}</p><span className="w-11 text-right font-mono text-xs text-[#b9b2a6]">{secondsToClock(track.duration)}</span><button onClick={onSave} className="track-action" aria-label={`Save ${track.title}`}><Heart size={16} fill={saved ? "currentColor" : "none"} className={saved ? "text-[#ee6b3a]" : ""} /></button>{showCatalog && track.catalogUrl ? <a href={track.catalogUrl} target="_blank" rel="noreferrer" className="track-action" aria-label={`View ${track.title} in iTunes`}><ExternalLink size={16} /></a> : <button onClick={onPlay} className="track-action" aria-label={`Open ${track.title} player`}><Maximize2 size={16} /></button>}</article>;
+  return <article data-testid={`track-row-${track.id}`} onClick={playFromRow} className={`track-row group cursor-pointer ${active ? "is-active" : ""}`}><span className="w-6 font-mono text-[11px] text-[#8d887e]">{String(index + 1).padStart(2, "0")}</span><button data-track-row-control onClick={onPlay} className="relative h-12 w-12 shrink-0 overflow-hidden bg-[#242521]" aria-label={`Play ${track.title}`}><TrackArtwork track={track} className="h-full w-full transition duration-300 group-hover:scale-105" /><span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition group-hover:opacity-100"><Play size={17} fill="white" /></span></button><div className="min-w-0 flex-1"><p className="truncate font-medium text-[#f5efe3]">{track.title}</p><p className="mt-0.5 truncate text-sm text-[#aaa396]">{track.artist}</p></div><p className="hidden w-[20%] truncate text-sm text-[#aaa396] md:block">{track.album}</p><p className="hidden w-16 font-mono text-[10px] uppercase tracking-[.1em] text-[#a8b59a] sm:block">{track.language || track.year || "—"}</p><span className="w-11 text-right font-mono text-xs text-[#b9b2a6]">{secondsToClock(track.duration)}</span><button data-track-row-control onClick={onSave} className="track-action" aria-label={`Save ${track.title}`}><Heart size={16} fill={saved ? "currentColor" : "none"} className={saved ? "text-[#ee6b3a]" : ""} /></button>{showCatalog && track.catalogUrl ? <a data-track-row-control href={track.catalogUrl} target="_blank" rel="noreferrer" className="track-action" aria-label={`View ${track.title} in iTunes`}><ExternalLink size={16} /></a> : <button data-track-row-control onClick={onPlay} className="track-action" aria-label={`Open ${track.title} player`}><Maximize2 size={16} /></button>}</article>;
 }
 
 function PlayerDeck({ currentTrack, isPlaying, saved, elapsed, duration, progress, volume, isShuffled, isRepeated, onPlay, onPrevious, onNext, onSave, onShuffle, onRepeat, onProgress, onVolume, onExpand }: { currentTrack: Track | null; isPlaying: boolean; saved: boolean; elapsed: number; duration: number; progress: number; volume: number; isShuffled: boolean; isRepeated: boolean; onPlay: () => void; onPrevious: () => void; onNext: () => void; onSave: () => void; onShuffle: () => void; onRepeat: () => void; onProgress: (next: number) => void; onVolume: (next: number) => void; onExpand: () => void }) {
@@ -460,7 +498,9 @@ function PlayerDeck({ currentTrack, isPlaying, saved, elapsed, duration, progres
 
 function FullPlayer({ currentTrack, queue, isPlaying, elapsed, duration, progress, volume, onClose, onPlay, onPrevious, onNext, onSelectTrack, onProgress, onVolume, onOpenDownload }: { currentTrack: Track | null; queue: Track[]; isPlaying: boolean; elapsed: number; duration: number; progress: number; volume: number; onClose: () => void; onPlay: () => void; onPrevious: () => void; onNext: () => void; onSelectTrack: (track: Track) => void; onProgress: (next: number) => void; onVolume: (next: number) => void; onOpenDownload: () => void }) {
   const choices = currentTrack?.downloadUrls ?? [];
-  return <div className="full-player fixed inset-0 z-[60] overflow-y-auto bg-[#11120f]/98 px-5 py-6 backdrop-blur-2xl sm:p-10"><div className="mx-auto flex min-h-full max-w-5xl flex-col"><header className="flex items-center justify-between border-b border-white/10 pb-5"><div className="flex items-center gap-3"><img src={LOGO_IMAGE} alt="" className="h-8 w-8 object-contain" /><p className="font-mono text-xs uppercase tracking-[.16em] text-[#d8c4ad]">Signal/Room · Full receiver</p></div><button onClick={onClose} className="icon-button border border-white/10" aria-label="Close full-screen player"><X size={20} /></button></header><div className="grid flex-1 items-center gap-10 py-10 md:grid-cols-[minmax(0,1fr)_minmax(320px,.86fr)]"><div className="relative aspect-square overflow-hidden border border-white/10 bg-[#242521] shadow-2xl"><TrackArtwork track={currentTrack} className="h-full w-full" /><div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" /><span className="absolute bottom-5 left-5 font-mono text-[10px] uppercase tracking-[.18em] text-[#f6bf9f]">On air · {currentTrack?.source || "JioSaavn archive"}</span></div><div><p className="eyebrow">Now playing</p><h2 className="mt-3 font-display text-4xl font-semibold leading-[.94] tracking-[-.05em] sm:text-6xl">{currentTrack?.title || "No active signal"}</h2><p className="mt-4 text-lg text-[#d7cfc1]">{currentTrack ? `${currentTrack.artist} · ${currentTrack.album}` : "Choose a track from the archive or daily programme."}</p><div className="mt-9 flex items-center gap-4"><button onClick={onPrevious} className="transport-icon border border-white/10"><SkipBack size={20} fill="currentColor" /></button><button onClick={onPlay} className="grid h-16 w-16 place-items-center rounded-full bg-[#ee6b3a] text-[#171815] transition hover:bg-[#f48d63]" disabled={!currentTrack}>{isPlaying ? <Pause size={25} fill="currentColor" /> : <Play size={25} fill="currentColor" />}</button><button onClick={onNext} className="transport-icon border border-white/10"><SkipForward size={20} fill="currentColor" /></button></div><div className="mt-7 flex items-center gap-3"><span className="font-mono text-xs text-[#b9b2a6]">{secondsToClock(elapsed)}</span><input aria-label="Full player progress" className="signal-range flex-1" type="range" min="0" max={duration || 1} value={elapsed} style={{ "--range-progress": `${progress}%` } as React.CSSProperties} onChange={event => onProgress(Number(event.target.value))} /><span className="font-mono text-xs text-[#b9b2a6]">{secondsToClock(duration)}</span></div><div className="mt-5 flex items-center gap-3"><Volume2 size={17} className="text-[#a8b59a]" /><input aria-label="Full player volume" className="signal-range w-40" type="range" min="0" max="1" step="0.01" value={volume} style={{ "--range-progress": `${volume * 100}%` } as React.CSSProperties} onChange={event => onVolume(Number(event.target.value))} /></div><div className="mt-8 border-t border-white/10 pt-5"><p className="eyebrow">Up next</p><div className="mt-3 space-y-1">{queue.slice(1, 4).map((track, index) => <button key={track.id} onClick={() => onSelectTrack(track)} className="queue-track w-full text-left"><span className="font-mono text-[10px] text-[#746f65]">0{index + 1}</span><TrackArtwork track={track} className="h-8 w-8" /><span className="min-w-0 flex-1"><span className="block truncate text-sm text-[#e5ddcf]">{track.title}</span><span className="block truncate text-xs text-[#938d82]">{track.artist}</span></span></button>)}{queue.length < 2 && <p className="text-sm text-[#a8a196]">Choose another signal to extend the queue.</p>}</div></div><div className="mt-8 border-t border-white/10 pt-6"><p className="eyebrow">Transfer</p>{choices.length ? <div className="mt-4"><button onClick={onOpenDownload} className="signal-button w-full justify-center"><Download size={17} />Download</button><p className="mt-3 text-xs text-[#a8a196]">Choose audio quality in the next step.</p></div> : <p className="mt-4 text-sm text-[#a8a196]">No downloadable source was supplied for this track.</p>}{currentTrack?.catalogUrl && <a href={currentTrack.catalogUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.12em] text-[#f6bf9f] hover:text-white">Open official catalog <ExternalLink size={14} /></a>}</div></div></div></div></div>;
+  const activeQueueIndex = queue.findIndex(track => track.id === currentTrack?.id);
+  const upNext = activeQueueIndex >= 0 ? queue.slice(activeQueueIndex + 1, activeQueueIndex + 4) : queue.slice(0, 3);
+  return <div className="full-player fixed inset-0 z-[60] overflow-y-auto bg-[#11120f]/98 px-5 py-6 backdrop-blur-2xl sm:p-10"><div className="mx-auto flex min-h-full max-w-5xl flex-col"><header className="flex items-center justify-between border-b border-white/10 pb-5"><div className="flex items-center gap-3"><img src={LOGO_IMAGE} alt="" className="h-8 w-8 object-contain" /><p className="font-mono text-xs uppercase tracking-[.16em] text-[#d8c4ad]">Signal/Room · Full receiver</p></div><button onClick={onClose} className="icon-button border border-white/10" aria-label="Close full-screen player"><X size={20} /></button></header><div className="grid flex-1 items-center gap-10 py-10 md:grid-cols-[minmax(0,1fr)_minmax(320px,.86fr)]"><div className="relative aspect-square overflow-hidden border border-white/10 bg-[#242521] shadow-2xl"><TrackArtwork track={currentTrack} className="h-full w-full" /><div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" /><span className="absolute bottom-5 left-5 font-mono text-[10px] uppercase tracking-[.18em] text-[#f6bf9f]">On air · {currentTrack?.source || "JioSaavn archive"}</span></div><div><p className="eyebrow">Now playing</p><h2 className="mt-3 font-display text-4xl font-semibold leading-[.94] tracking-[-.05em] sm:text-6xl">{currentTrack?.title || "No active signal"}</h2><p className="mt-4 text-lg text-[#d7cfc1]">{currentTrack ? `${currentTrack.artist} · ${currentTrack.album}` : "Choose a track from the archive or daily programme."}</p><div className="mt-9 flex items-center gap-4"><button onClick={onPrevious} className="transport-icon border border-white/10"><SkipBack size={20} fill="currentColor" /></button><button onClick={onPlay} className="grid h-16 w-16 place-items-center rounded-full bg-[#ee6b3a] text-[#171815] transition hover:bg-[#f48d63]" disabled={!currentTrack}>{isPlaying ? <Pause size={25} fill="currentColor" /> : <Play size={25} fill="currentColor" />}</button><button onClick={onNext} className="transport-icon border border-white/10"><SkipForward size={20} fill="currentColor" /></button></div><div className="mt-7 flex items-center gap-3"><span className="font-mono text-xs text-[#b9b2a6]">{secondsToClock(elapsed)}</span><input aria-label="Full player progress" className="signal-range flex-1" type="range" min="0" max={duration || 1} value={elapsed} style={{ "--range-progress": `${progress}%` } as React.CSSProperties} onChange={event => onProgress(Number(event.target.value))} /><span className="font-mono text-xs text-[#b9b2a6]">{secondsToClock(duration)}</span></div><div className="mt-5 flex items-center gap-3"><Volume2 size={17} className="text-[#a8b59a]" /><input aria-label="Full player volume" className="signal-range w-40" type="range" min="0" max="1" step="0.01" value={volume} style={{ "--range-progress": `${volume * 100}%` } as React.CSSProperties} onChange={event => onVolume(Number(event.target.value))} /></div><div className="mt-8 border-t border-white/10 pt-5" aria-label="Up next queue"><p className="eyebrow">Up next</p><div className="mt-3 space-y-1">{upNext.map((track, index) => <button key={track.id} onClick={() => onSelectTrack(track)} className="queue-track w-full text-left"><span className="font-mono text-[10px] text-[#746f65]">0{index + 1}</span><TrackArtwork track={track} className="h-8 w-8" /><span className="min-w-0 flex-1"><span className="block truncate text-sm text-[#e5ddcf]">{track.title}</span><span className="block truncate text-xs text-[#938d82]">{track.artist}</span></span></button>)}{!upNext.length && <p className="text-sm text-[#a8a196]">Choose another signal to extend the queue.</p>}</div></div><div className="mt-8 border-t border-white/10 pt-6"><p className="eyebrow">Transfer</p>{choices.length ? <div className="mt-4"><button onClick={onOpenDownload} className="signal-button w-full justify-center"><Download size={17} />Download</button><p className="mt-3 text-xs text-[#a8a196]">Choose audio quality in the next step.</p></div> : <p className="mt-4 text-sm text-[#a8a196]">No downloadable source was supplied for this track.</p>}{currentTrack?.catalogUrl && <a href={currentTrack.catalogUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.12em] text-[#f6bf9f] hover:text-white">Open official catalog <ExternalLink size={14} /></a>}</div></div></div></div></div>;
 }
 
 function DownloadDialog({ track, onClose, onDownload }: { track: Track; onClose: () => void; onDownload: (track: Track, quality: string, url: string) => void }) {

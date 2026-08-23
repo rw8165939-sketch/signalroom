@@ -25,6 +25,8 @@ npx netlify dev --offline --port 8888
 
 The adapter was verified with local Netlify emulation and the generated function bundle: `GET /api/trpc/archive.search` returned a live archive response, while a valid JioSaavn audio URL passed through `/api/download` with `200`, an `audio/mp4` content type, an attachment disposition, and a 5.3 MB binary response.
 
+The function configuration intentionally bundles Express and `serverless-http` into the function artifact. Do not add them as external modules in `netlify.toml`, because a deployed function must include those runtime dependencies.
+
 ## Included assets
 
 The export ZIP places the Signal/Room artwork under `client/public/assets/`. `VITE_SIGNAL_ROOM_ASSET_BASE=/assets` is set in `netlify.toml`, so Netlify uses those exported images while the active hosted project continues to use its hosted asset URLs.

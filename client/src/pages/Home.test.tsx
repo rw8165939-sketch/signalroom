@@ -132,7 +132,7 @@ describe("Home archive recovery", () => {
     fireEvent.click(songRowText);
 
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
-    fireEvent.click(songRowText);
+    fireEvent.click(screen.getByTestId(`track-row-${recoveredTrack.id}`));
     expect(screen.getByText("Signal/Room · Full receiver")).toBeInTheDocument();
   });
 
@@ -276,7 +276,7 @@ describe("Home archive recovery", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Open player/i }));
     expect(screen.getByText("Up next")).toBeInTheDocument();
-    expect(screen.getAllByText("Second Signal").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Up next queue")).toHaveTextContent("Choose another signal to extend the queue.");
 
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
     expect(screen.getByRole("dialog", { name: "Choose download quality" })).toBeInTheDocument();
@@ -286,6 +286,26 @@ describe("Home archive recovery", () => {
     expect(screen.getByText(/160kbps/i)).toBeInTheDocument();
     expect(clickSpy).toHaveBeenCalled();
     clickSpy.mockRestore();
+  });
+
+  it("uses the loaded media duration and never advances the queue when the progress thumb reaches its endpoint", async () => {
+    mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    mockTrendingUseQuery.mockReturnValue({ data: [recoveredTrack, secondTrack], isLoading: false, isFetching: false, error: null });
+    render(<Home />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Recovered Signal" })).toBeInTheDocument());
+    const audio = document.querySelector("audio")!;
+    Object.defineProperty(audio, "duration", { configurable: true, value: 30 });
+    fireEvent.loadedMetadata(audio);
+    const progress = screen.getByLabelText("Track progress") as HTMLInputElement;
+    expect(Number(progress.max)).toBe(recoveredTrack.duration);
+    fireEvent.change(progress, { target: { value: String(recoveredTrack.duration) } });
+    fireEvent.ended(audio);
+
+    expect(Number(progress.value)).toBeLessThan(recoveredTrack.duration);
+    expect(screen.getByRole("heading", { name: "Recovered Signal" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Second Signal" })).not.toBeInTheDocument();
   });
 
   it("keeps all expanded receiver flows reachable in a compact viewport", async () => {

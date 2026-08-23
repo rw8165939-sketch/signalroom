@@ -74,8 +74,22 @@
 - [x] Verify the Netlify-emulated download proxy with an allowed audio source and successful binary response.
 - [x] Re-package the deployment ZIP after end-to-end download proxy verification.
 - [x] Identify the direct browser-upload limitation that omits the serverless API function and provide the corrected deployment route.
-- [ ] Verify the corrected production tRPC response after the user redeploys through the Netlify CLI or Git build route.
+- [x] Verify the corrected production tRPC response after the user redeploys through the Netlify CLI or Git build route.
 - [x] Build a direct Netlify CLI deploy package containing the source, static site assets, and API function adapter together.
 - [x] Verify the direct Netlify CLI deploy package layout and provide precise deployment instructions.
-- [ ] Prepare a GitHub-ready Signal/Room ZIP with the Netlify configuration, function source, and deployment guide.
-- [ ] Provide steps to upload the ZIP contents to GitHub and connect the repository to Netlify.
+- [x] Prepare a GitHub-ready Signal/Room ZIP with the Netlify configuration, function source, and deployment guide.
+- [x] Provide steps to upload the ZIP contents to GitHub and connect the repository to Netlify.
+- [x] Inspect the Git-connected Netlify deployment’s live API route and build output for the untransformable-response failure.
+- [x] Correct the deployed Netlify API adapter or configuration and confirm live programme and search responses render.
+- [ ] Inspect the successful post-fix Netlify deploy log to confirm no remaining function build or runtime issues.
+- [x] Prevent clicks on a song row’s non-control gaps from advancing to a different queue track.
+- [x] Restrict Up Next to future queue tracks and exclude already played entries.
+- [x] Add regression coverage for stable row selection and future-only Up Next ordering.
+- [x] Prevent clicks and drags on playback progress bars from changing the active queue track.
+- [x] Add regression coverage that progress-bar seeking preserves the current song.
+- [x] Reproduce and eliminate the far-edge playback progress interaction that still advances to the next song.
+- [x] Add a regression test for pointer interaction at the exact progress-bar endpoint.
+- [x] Keep full catalog runtimes visible while using media duration only to protect seek operations.
+- [x] Add regression coverage for full catalog duration display plus endpoint seek safety.
+- [ ] Package a fresh GitHub-and-Netlify deployment ZIP with the current playback fixes.
+- [ ] Verify the refreshed deployment archive contains the serverless function, configuration, and current source.
