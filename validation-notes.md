@@ -1,0 +1,13 @@
+# Validation Notes
+
+- 2026-08-23: The live A.R. Rahman query entered the in-app Search view and displayed the receiver loading state. Automated interaction tests passed for in-app artist selection and album/playlist queue playback; the live upstream request was still resolving at the latest browser check.
+- 2026-08-23: The first live upstream attempt returned the existing recoverable archive error and exposed Retry Archive. The retry was started; validation continues once the upstream response resolves.
+- 2026-08-23: The refreshed preview accepted a live playlist-search query and entered the Search loading state. The dedicated playlist detail view is covered by an automated UI interaction test while the external archive response resolves.
+- 2026-08-23: The restored ZIP-aligned search view is live in the preview with All Results, Songs, Albums, Artists, and Playlists tabs. A.R. Rahman entered the song-first All Results loading state without waiting for unrelated artist, album, and playlist calls; the upstream response remained pending during the observed interval.
+- 2026-08-23: After restoring the supplied ZIP’s browser-like JioSaavn request headers, live All Results successfully returned the expected Top Song Matches and More Track Downloads groups for A.R. Rahman. The tabbed interface and ordered song rows render in the preview.
+- 2026-08-23: The live Artists tab returned the A.R. Rahman artist grid independently, with each result rendered as an in-app Open artist control rather than an external link.
+- 2026-08-23: The live Playlists tab returned an independent playlist grid with song counts and in-app Open playlist controls, matching the supplied ZIP’s selected-tab behavior.
+- 2026-08-23: Opening Best Of R&B - Hindi from the live playlist grid stayed inside Signal/Room and loaded the dedicated playlist detail screen. The screen displayed playlist artwork, source context, 23 ordered playable tracks, and the selected first receiver track.
+- 2026-08-23: The full receiver now shows one Download action with no inline quality list. Opening it displays a modal quality chooser; the verified iTunes preview exposed its available Preview option in that popup.
+- 2026-08-23: Repeat-search cache verification began with a fresh A.R. Rahman All Results response, then switched to the independently loaded Artists tab. The next step returns to cached All Results to verify the absence of a new loading reset.
+- 2026-08-23: Returning from Artists to the prior A.R. Rahman All Results tab immediately restored the existing Top Song Matches and More Track Downloads rows, without showing the archive loading state again.

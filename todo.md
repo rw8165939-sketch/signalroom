@@ -1,0 +1,81 @@
+# Project TODO
+
+- [x] Define the Signal/Room Analog Afterglow radio design direction and brand system.
+- [x] Create and integrate bespoke radio-studio imagery and an app signal mark.
+- [x] Build the responsive radio-aesthetic music discovery interface.
+- [x] Retain the supplied ZIP’s client-first JioSaavn API pattern rather than introduce a replacement managed proxy.
+- [x] Preserve the supplied ZIP’s direct JioSaavn request first, then its AllOrigins browser CORS fallback behavior.
+- [x] Connect search results, queue controls, and transport controls to the supplied client API.
+- [x] Add focused automated tests for the API search contract, ZIP-style CORS fallback, and transport time format.
+- [x] Verify desktop and mobile presentation plus search and playback flows.
+- [x] Confirm that the mobile layout exposes the same search and fixed transport controls exercised in the live playback flow.
+- [x] Replace the slow, failure-prone browser-only archive transport with a fast same-origin search path while retaining the supplied ZIP’s direct and CORS-fallback semantics.
+- [x] Add bounded direct and fallback timeouts plus a clear retry path so search failures do not block the archive panel.
+- [x] Extend automated tests to cover the resilient search transport and verify successful live search recovery.
+- [x] Add a client UI test proving that retrying a failed archive search restores the result list.
+- [x] Add a server-side iTunes India top-10 endpoint using the requested daily music search source.
+- [x] Surface the current top-10 tracks as an interactive daily programme on the home page.
+- [x] Make the Home, Search, Library, and History rail destinations distinct functional sections.
+- [x] Make Frequency, Play Signal, Save to Shelf, and Tonight’s Rooms controls update the active programme and player state.
+- [x] Add a full-screen now-playing experience with transport controls, queue context, and official catalog links.
+- [x] Preserve favourites, recently played tracks, and playback history locally for the Library and History sections.
+- [x] Add automated coverage for iTunes trending results and the new player interaction flows.
+- [x] Verify the expanded player on desktop and mobile before delivery.
+- [x] Integrate the supplied ZIP’s direct track-download flow, quality selection, and download history into the full-screen player under the user-confirmed rights.
+- [x] Connect the tuner to the nearest scheduled programme and its active track.
+- [x] Show a compact up-next queue in the full-screen receiver.
+- [x] Verify a full-screen download action creates a history record visible in Library.
+- [x] Exercise Home, Search, Library, History, full-screen player, and download-history interactions under a compact viewport test.
+- [x] Replace the static Tonight’s Rooms panel with interactive Listening Stations that clarify the available programme choices and update playback.
+- [x] Add test coverage for selecting a Listening Station and verify it updates the active frequency and current track.
+- [x] Clear prior search results immediately when a new query is submitted, showing only the new query’s state and results.
+- [x] Prevent the player from carrying forward a prior track when the active discovery context changes without an explicit selection.
+- [x] Replace the compact mobile side rail with a fixed bottom navigation bar for Home, Search, Library, and History.
+- [x] Add test coverage for stale-result clearing and verify the mobile bottom navigation layout.
+- [x] Assert a populated query A is cleared before query B resolves, and reset the receiver on every non-selected discovery view transition.
+- [x] Reflow the compact player deck so it does not overlap or crowd the mobile bottom navigation.
+- [x] Apply adaptive layouts for narrow phones, large phones, tablets, and desktop widths.
+- [x] Verify the player and primary navigation at compact, tablet, and desktop viewport sizes.
+- [x] Replace rigid device breakpoint assumptions with fluid container-aware content and player grids.
+- [x] Make player controls, programme panels, and bottom navigation adapt to constrained embedded and landscape viewport heights.
+- [x] Verify split-pane, landscape phone, portrait phone, tablet, and desktop layouts without overlap or clipped controls.
+- [x] Verify the fluid player, content grid, and bottom navigation at a tablet viewport after the container-aware reflow.
+- [x] Verify the post-refactor fluid layout in both a constrained embedded pane and a full desktop viewport.
+- [x] Add debounced live search that updates the archive while the listener types.
+- [x] Add distinct Song, Album, and Playlist result sections using the supplied API’s available data.
+- [x] Add automated coverage for live-query updates and song/album/playlist result rendering.
+- [x] Add a ZIP-style Top Results section and a distinct Artist result section to live archive discovery.
+- [x] Include artist result rendering in live-search automated coverage.
+- [x] Fetch collection tracks for selected album and playlist results, then open them as playable receiver queues.
+- [x] Add UI and test coverage proving album and playlist results can open and play in the receiver.
+- [x] Add debounced live search that updates archive results as the listener types.
+- [x] Superseded by the clarified requirement to retain playable album and playlist entities in archive results.
+- [x] Superseded song-only test scope with automated coverage for the required multi-type live discovery experience.
+- [x] Open artist discovery cards inside Signal/Room instead of navigating to an external catalog page.
+- [x] Make playlist discovery cards reliably fetch and cue their playable receiver queue, with an explicit Play playlist action to start playback.
+- [x] Add automated and live-browser verification for artist and playlist discovery interactions.
+- [x] Replace playlist click playback-only behavior with a dedicated in-app playlist detail screen.
+- [x] Present playlist artwork, title, curator metadata, queue actions, and an ordered track table in the Signal/Room visual system.
+- [x] Add test and responsive visual verification for playlist detail opening and track selection.
+- [x] Compare the supplied ZIP search result implementation with the current discovery flow.
+- [x] Restore ZIP-aligned live search behavior and result rendering without breaking player queues.
+- [x] Add regression coverage and live verification for the restored search results.
+- [x] Improve perceived and repeat-search speed through tab-result caching and lighter search transitions.
+- [x] Replace inline download-quality controls with one download button that opens a quality-selection popup.
+- [x] Add automated and live verification for cached search and popup-based download selection.
+- [x] Live-verify repeated query and tab cache reuse without a full loading reset.
+- [x] Record explicit browser evidence for repeat-search caching alongside the verified download popup.
+- [x] Remove the unnecessary top-bar back and forward controls and retain responsive search alignment.
+- [x] Make the main content area of each song row start playback while preserving separate save and player actions.
+- [x] Open the full-screen receiver when the already active song row is selected again.
+- [x] Prepare a Netlify-ready project export and document the server-backed deployment requirements.
+- [x] Run a Netlify-compatible function build or emulation and verify the tRPC search and download routes through the serverless adapter.
+- [x] Update the Netlify deployment guide with any runtime findings from the function verification.
+- [x] Verify the Netlify-emulated download proxy with an allowed audio source and successful binary response.
+- [x] Re-package the deployment ZIP after end-to-end download proxy verification.
+- [x] Identify the direct browser-upload limitation that omits the serverless API function and provide the corrected deployment route.
+- [ ] Verify the corrected production tRPC response after the user redeploys through the Netlify CLI or Git build route.
+- [x] Build a direct Netlify CLI deploy package containing the source, static site assets, and API function adapter together.
+- [x] Verify the direct Netlify CLI deploy package layout and provide precise deployment instructions.
+- [ ] Prepare a GitHub-ready Signal/Room ZIP with the Netlify configuration, function source, and deployment guide.
+- [ ] Provide steps to upload the ZIP contents to GitHub and connect the repository to Netlify.
