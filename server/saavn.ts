@@ -32,7 +32,7 @@ export type SaavnDiscovery = {
   playlists: SaavnDiscoveryItem[];
 };
 
-type RawSong = {
+export type RawSong = {
   id?: string;
   title?: string;
   subtitle?: string;
@@ -89,7 +89,7 @@ export function buildDownloadUrls(streamUrl: string) {
   }));
 }
 
-function toTrack(song: RawSong): SaavnTrack {
+export function toTrack(song: RawSong): SaavnTrack {
   const streamUrl = decryptAudioUrl(song.more_info?.encrypted_media_url);
   return {
     id: song.id ?? crypto.randomUUID(),

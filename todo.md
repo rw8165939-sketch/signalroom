@@ -81,7 +81,7 @@
 - [x] Provide steps to upload the ZIP contents to GitHub and connect the repository to Netlify.
 - [x] Inspect the Git-connected Netlify deployment’s live API route and build output for the untransformable-response failure.
 - [x] Correct the deployed Netlify API adapter or configuration and confirm live programme and search responses render.
-- [ ] Inspect the successful post-fix Netlify deploy log to confirm no remaining function build or runtime issues.
+- [x] Inspect the successful post-fix Netlify deploy log to confirm no remaining function build or runtime issues (API function bundled and deployed successfully; only non-blocking analytics and bundle-size warnings remain).
 - [x] Prevent clicks on a song row’s non-control gaps from advancing to a different queue track.
 - [x] Restrict Up Next to future queue tracks and exclude already played entries.
 - [x] Add regression coverage for stable row selection and future-only Up Next ordering.
@@ -95,5 +95,51 @@
 - [x] Verify the refreshed deployment archive contains the serverless function, configuration, and current source.
 - [x] Diagnose and locally repair the Netlify browser download failure by moving normal audio delivery to the CORS-enabled browser path.
 - [x] Add regression coverage for the browser-direct audio download response and generated file link.
-- [ ] Package, deploy, and live-verify the browser-direct download fix on Netlify without a server error.
-- [ ] Package a refreshed GitHub-and-Netlify ZIP containing the browser-direct download repair.
+- [x] Package, deploy, and live-verify the browser-direct download fix on Netlify without a server error (user confirmed working).
+- [x] Package a refreshed GitHub-and-Netlify ZIP containing the browser-direct download repair.
+- [x] Integrate JioSaavn webapi.getLaunchData through a fast cached server procedure for Home discovery.
+- [x] Redesign Home with live trending-song, popular-artist, album/single, and radio shelves inspired by the supplied references.
+- [x] Preserve song, artist, album, playlist, radio, player, and mobile interactions within the new shelf Home interface.
+- [x] Add regression coverage and responsive verification for the cached live Home shelves.
+- [x] Load artist-specific queues for Home artist cards rather than reusing the general Home queue.
+- [x] Prefer real JioSaavn radio-station queues for Home radio cards rather than assigning synthetic tuning state.
+- [x] Add regression coverage for Home artist and radio shelf playback targets.
+- [x] Surface artist and radio queue loading, errors, and supported-region station fallback behavior in the Home UI.
+- [x] Add regression coverage for the documented radio fallback path when the live station service is unavailable.
+- [x] Remove non-launch Home fallbacks so Home discovery uses only the supplied webapi.getLaunchData response.
+- [x] Make each Home Show all action expand its matching live launch-data shelf instead of navigating to archive search.
+- [x] Add regression coverage for launch-data-only Home shelves and their Show all expansion controls.
+- [x] Open a full in-app artist playlist screen when a Home artist card is selected.
+- [x] Present the selected artist’s artwork, playback action, and ordered playable tracks in the Signal/Room interface.
+- [x] Add regression coverage for opening and playing tracks from a Home artist playlist.
+- [x] Open a full in-app radio station playlist screen when a Home radio card is selected.
+- [x] Present station loading, fallback, error, and ordered playable tracks within the radio playlist screen.
+- [x] Add regression coverage for opening and playing tracks from a Home radio playlist.
+- [x] Restore clear Popular artists shelf visibility above the fixed player across Home layouts.
+- [x] Add layout regression coverage for the artists shelf below the first discovery shelf.
+- [x] Repair the launch-data artist mapping so Popular artists renders live cards whenever the endpoint provides artist content.
+- [x] Add regression coverage for a non-empty mapped Popular artists shelf.
+- [x] Prove Popular artists follows Trending songs with mapped artist cards in the Home DOM order.
+- [x] Prove the receiver-safe artists shelf classes and bottom spacing are present for desktop and compact layouts.
+- [x] Expose explicit compact and desktop receiver-safe spacing semantics on the Home layout.
+- [x] Assert those receiver-safe semantics under compact and desktop viewport tests.
+- [x] Add previous/next, seek, elapsed/duration, save, and volume controls to the mobile bottom receiver.
+- [x] Preserve safe separation between the expanded mobile receiver and bottom navigation.
+- [x] Add regression coverage for the expanded mobile receiver transport controls.
+- [x] Restyle the mobile now-playing area into a slim artwork, title, quick-control strip.
+- [x] Separate the mobile bottom navigation into a compact icon-first row beneath the player strip.
+- [x] Preserve mobile playback actions through the slim strip and add responsive panel coverage.
+- [x] Add a compact expandable mobile control tray for previous, next, save, seek, mute, and volume.
+- [x] Restore compact-viewport regressions for the preserved secondary mobile receiver controls.
+- [x] Rework mobile search and playlist song rows into a compact artwork, multi-line metadata, and overflow-action layout.
+- [x] Ensure mobile song titles can wrap or occupy multiple lines rather than truncating early.
+- [x] Add compact viewport coverage for complete mobile track-title visibility and row playback actions.
+- [x] Reduce oversized mobile full-player artwork while preserving its square cover presentation.
+- [x] Reflow mobile full-player title, artist, queue, and transfer copy to avoid horizontal clipping.
+- [x] Add compact viewport coverage for the corrected full-player mobile hierarchy and controls.
+- [x] Verify a 390px viewport can open the full-player overlay with artwork, title, queue, and transfer controls available.
+- [x] Capture and review the open mobile full-player at 390px width for balanced artwork and unclipped copy.
+- [x] Record the actual 390px open-overlay screenshot evidence before publication.
+- [ ] Verify the latest Netlify deployment configuration and packaged source contents.
+- [ ] Create a refreshed GitHub-and-Netlify deployment ZIP with the mobile full-player correction.
+- [ ] Provide Chromebook commands to replace the project files, commit, and push the update.

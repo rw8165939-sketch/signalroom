@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiscoveryResult, Track } from "@/services/saavn";
 import Home from "./Home";
 
-const { mockUseQuery, mockCollectionUseQuery, mockTrendingUseQuery, mockRefetch } = vi.hoisted(() => ({
+const { mockUseQuery, mockCollectionUseQuery, mockTrendingUseQuery, mockLaunchUseQuery, mockLaunchQueueUseQuery, mockRefetch } = vi.hoisted(() => ({
   mockUseQuery: vi.fn(),
   mockCollectionUseQuery: vi.fn(),
   mockTrendingUseQuery: vi.fn(),
+  mockLaunchUseQuery: vi.fn(),
+  mockLaunchQueueUseQuery: vi.fn(),
   mockRefetch: vi.fn(),
 }));
 
@@ -25,6 +27,14 @@ vi.mock("@/lib/trpc", () => ({
     trending: {
       dailyTop10: {
         useQuery: mockTrendingUseQuery,
+      },
+    },
+    launch: {
+      home: {
+        useQuery: mockLaunchUseQuery,
+      },
+      queue: {
+        useQuery: mockLaunchQueueUseQuery,
       },
     },
   },
@@ -57,6 +67,14 @@ const tunedTrack: Track = {
   downloadUrls: [{ quality: "160kbps", url: "https://aac.saavncdn.com/123/test_160.mp4" }],
 };
 
+const longMobileTrack: Track = {
+  ...recoveredTrack,
+  id: "long-mobile-track",
+  title: "A Long Song Title That Stays Readable on Small Mobile Screens",
+  artist: "Compact Layout Artist",
+  album: "Mobile Playlist Placement",
+};
+
 const discovery = (songs: Track[] = [], overrides: Partial<DiscoveryResult> = {}): DiscoveryResult => ({
   topResults: [],
   artists: [],
@@ -73,6 +91,8 @@ describe("Home archive recovery", () => {
     mockUseQuery.mockReset();
     mockCollectionUseQuery.mockReturnValue({ data: [], isLoading: false, isFetching: false, error: null });
     mockTrendingUseQuery.mockReturnValue({ data: [], isLoading: false, isFetching: false, error: null });
+    mockLaunchUseQuery.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockLaunchQueueUseQuery.mockReturnValue({ data: undefined, isLoading: false, error: null });
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("audio", { status: 200, headers: { "Content-Type": "audio/mp4" } })));
@@ -124,6 +144,83 @@ describe("Home archive recovery", () => {
     expect(options).toMatchObject({ staleTime: 5 * 60_000, gcTime: 30 * 60_000, refetchOnWindowFocus: false });
   });
 
+  it("renders live JioSaavn Home shelves and plays a selected trending card", () => {
+    mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    mockLaunchUseQuery.mockReturnValue({
+      data: {
+        trendingSongs: [recoveredTrack, secondTrack],
+        artists: [{ id: "artist-1", title: "Signal Artist", subtitle: "Artist Radio", image: "", kind: "artist", language: "hindi", year: "2026" }],
+        collections: [{ id: "album-1", title: "Signal Album", subtitle: "Signal Artist", image: "", kind: "album", language: "hindi", year: "2026" }],
+        radio: [{ id: "radio-1", title: "Signal Radio", subtitle: "Hindi Radio", image: "", kind: "radio", language: "hindi", year: "" }],
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<Home />);
+
+    expect(screen.getByRole("heading", { name: "Trending songs" })).toBeInTheDocument();
+    const artistsHeading = screen.getByRole("heading", { name: "Popular artists" });
+    const trendingShelf = screen.getByRole("heading", { name: "Trending songs" }).closest(".launch-shelf");
+    const artistsShelf = artistsHeading.closest(".launch-shelf");
+    expect(artistsHeading).toBeInTheDocument();
+    expect(artistsShelf).toHaveClass("launch-shelf--artists");
+    expect(trendingShelf?.nextElementSibling).toBe(artistsShelf);
+    expect(artistsShelf).toHaveTextContent("Signal Artist");
+    expect(screen.getByTestId("launch-home")).toHaveClass("launch-home--receiver-safe");
+    expect(screen.getByRole("heading", { name: "Popular albums and singles" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Popular radio" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Recovered Signal/i }));
+    expect(screen.getByRole("heading", { name: "Recovered Signal" })).toBeInTheDocument();
+    expect(mockLaunchUseQuery.mock.calls[0]?.[1]).toMatchObject({ staleTime: 5 * 60_000, gcTime: 30 * 60_000, refetchOnWindowFocus: false });
+  });
+
+  it("sets explicit receiver-safe Home spacing semantics for compact and desktop viewports", async () => {
+    mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    mockLaunchUseQuery.mockReturnValue({ data: { trendingSongs: [recoveredTrack], artists: [{ id: "artist-1", title: "Signal Artist", subtitle: "Artist Radio", image: "", kind: "artist", language: "hindi", year: "2026" }], collections: [], radio: [] }, isLoading: false, error: null });
+
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    const compact = render(<Home />);
+    await waitFor(() => expect(screen.getByTestId("launch-home")).toHaveAttribute("data-layout", "compact"));
+    expect(screen.getByTestId("launch-home")).toHaveClass("launch-home--receiver-safe", "launch-home--compact");
+    compact.unmount();
+
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    render(<Home />);
+    await waitFor(() => expect(screen.getByTestId("launch-home")).toHaveAttribute("data-layout", "desktop"));
+    expect(screen.getByTestId("launch-home")).toHaveClass("launch-home--receiver-safe", "launch-home--desktop");
+  });
+
+  it("loads selected artist and radio shelf queues instead of reusing the trending shelf", async () => {
+    mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    mockLaunchUseQuery.mockReturnValue({
+      data: {
+        trendingSongs: [recoveredTrack],
+        artists: [{ id: "artist-1", title: "Signal Artist", subtitle: "Artist Radio", image: "", kind: "artist", language: "hindi", year: "2026" }],
+        collections: [],
+        radio: [{ id: "radio-1", title: "Signal Radio", subtitle: "Hindi Radio", image: "", kind: "radio", language: "hindi", year: "" }],
+      },
+      isLoading: false,
+      error: null,
+    });
+    mockLaunchQueueUseQuery.mockImplementation((input: { kind: string }) => ({ data: input.kind === "artist" ? { label: "Signal Artist", tracks: [tunedTrack], source: "artist" } : { label: "Signal Radio", tracks: [secondTrack], source: "station-search" }, isLoading: false, isFetching: false, error: null }));
+    render(<Home />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Signal Artist/i }));
+    await waitFor(() => expect(screen.getByTestId("artist-playlist-detail")).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Signal Artist" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Play Tuned Frequency" }));
+    await waitFor(() => expect(screen.getAllByText("Tuned Frequency").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: /Back to Home/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Signal Radio/i }));
+    await waitFor(() => expect(screen.getByTestId("radio-playlist-detail")).toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Signal Radio" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Play Second Signal" }));
+    await waitFor(() => expect(screen.getAllByText("Second Signal").length).toBeGreaterThan(0));
+    expect(screen.getByRole("status")).toHaveTextContent("This station is using a live archive mix in your region.");
+    expect(mockLaunchQueueUseQuery.mock.calls.some(([input]) => input.kind === "artist" && input.id === "artist-1")).toBe(true);
+    expect(mockLaunchQueueUseQuery.mock.calls.some(([input]) => input.kind === "radio" && input.id === "radio-1")).toBe(true);
+  });
+
   it("starts playback from song-row text, then opens the receiver when the active song is selected again", () => {
     mockUseQuery.mockReturnValue({ data: discovery([recoveredTrack]), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
     render(<Home />);
@@ -156,7 +253,7 @@ describe("Home archive recovery", () => {
     expect(screen.getByText("Search music & download")).toBeInTheDocument();
     expect(screen.getByText(/Searching JioSaavn database for “Query B”/)).toBeInTheDocument();
     expect(screen.queryByText("Recovered Signal")).not.toBeInTheDocument();
-    expect(screen.getByText("Receiver idle")).toBeInTheDocument();
+    expect(screen.getAllByText("Receiver idle").length).toBeGreaterThan(0);
   });
 
   it("renders ZIP-style tabs that show song, album, artist, and playlist results on demand", () => {
@@ -184,6 +281,23 @@ describe("Home archive recovery", () => {
     expect(screen.getByText("Signal/Room Album")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
     expect(screen.getByText("Signal/Room Playlist")).toBeInTheDocument();
+  });
+
+  it("uses a multi-line compact metadata layout for long mobile song titles", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
+    mockUseQuery.mockReturnValue({ data: discovery([longMobileTrack]), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    render(<Home />);
+    const searchInput = screen.getByLabelText("Search the music archive");
+    fireEvent.change(searchInput, { target: { value: "readable title" } });
+    fireEvent.submit(searchInput.closest("form")!);
+
+    const title = screen.getByText(longMobileTrack.title);
+    const row = screen.getByTestId(`track-row-${longMobileTrack.id}`);
+    expect(title).toHaveClass("track-row-title");
+    expect(title).not.toHaveClass("truncate");
+    expect(row.querySelector(".track-row-mobile-meta")).toHaveTextContent("Mobile Playlist Placement");
+    fireEvent.click(screen.getByRole("button", { name: `More options for ${longMobileTrack.title}` }));
+    expect(row.querySelector('.track-row-action-menu [aria-label="Save A Long Song Title That Stays Readable on Small Mobile Screens"]')).toBeInTheDocument();
   });
 
   it("opens album and playlist discovery cards as playable receiver queues", async () => {
@@ -246,7 +360,7 @@ describe("Home archive recovery", () => {
     render(<Home />);
     const searchInput = screen.getByLabelText("Search the music archive");
     fireEvent.change(searchInput, { target: { value: "Live query" } });
-    expect(screen.getByRole("heading", { name: "Tune into something worth keeping." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your room is ready." })).toBeInTheDocument();
 
     act(() => { vi.advanceTimersByTime(321); });
     expect(screen.getByText(/Results for “Live query”/)).toBeInTheDocument();
@@ -254,31 +368,33 @@ describe("Home archive recovery", () => {
   });
 
   it("connects the tuner, Library, full-screen queue, and download history", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
     mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
     mockTrendingUseQuery.mockReturnValue({ data: [recoveredTrack, secondTrack, tunedTrack], isLoading: false, isFetching: false, error: null });
+    mockLaunchUseQuery.mockReturnValue({ data: { trendingSongs: [recoveredTrack, secondTrack, tunedTrack], artists: [], collections: [], radio: [] }, isLoading: false, error: null });
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
 
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Recovered Signal" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /CH 02.*Bollywood flow/i }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /CH 01.*Fresh finds/i }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Recovered Signal" })).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("Tune frequency"), { target: { value: "96.3" } });
+    fireEvent.click(screen.getByRole("button", { name: /Tuned Frequency/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: /Save to shelf/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
     expect(screen.getByText("1 saved")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Home" }));
-    fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Recovered Signal" })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /CH 02.*Bollywood flow/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Tuned Frequency/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Open player/i }));
     expect(screen.getByText("Up next")).toBeInTheDocument();
+    expect(document.querySelector(".full-player-artwork")).toBeInTheDocument();
+    expect(document.querySelector(".full-player-title")).toHaveTextContent("Tuned Frequency");
+    expect(document.querySelector(".full-player-info")).toBeInTheDocument();
+    expect(document.querySelector(".full-player-transfer")).toHaveTextContent("Transfer");
+    expect(screen.getByLabelText("Full player progress")).toBeInTheDocument();
+    expect(screen.getByLabelText("Full player volume")).toBeInTheDocument();
     expect(screen.getByLabelText("Up next queue")).toHaveTextContent("Choose another signal to extend the queue.");
 
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
@@ -295,6 +411,7 @@ describe("Home archive recovery", () => {
   it("uses the loaded media duration and never advances the queue when the progress thumb reaches its endpoint", async () => {
     mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
     mockTrendingUseQuery.mockReturnValue({ data: [recoveredTrack, secondTrack], isLoading: false, isFetching: false, error: null });
+    mockLaunchUseQuery.mockReturnValue({ data: { trendingSongs: [recoveredTrack, secondTrack], artists: [], collections: [], radio: [] }, isLoading: false, error: null });
     render(<Home />);
 
     fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
@@ -316,16 +433,37 @@ describe("Home archive recovery", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
     mockUseQuery.mockReturnValue({ data: discovery([recoveredTrack]), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
     mockTrendingUseQuery.mockReturnValue({ data: [tunedTrack, secondTrack, recoveredTrack], isLoading: false, isFetching: false, error: null });
+    mockLaunchUseQuery.mockReturnValue({ data: { trendingSongs: [tunedTrack, secondTrack, recoveredTrack], artists: [], collections: [], radio: [] }, isLoading: false, error: null });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
 
     render(<Home />);
-    expect(screen.getByRole("heading", { name: "Tune into something worth keeping." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your room is ready." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
+    const mobileNowPlaying = screen.getByTestId("mobile-now-playing");
+    expect(mobileNowPlaying).toHaveTextContent("Tuned Frequency");
+    expect(mobileNowPlaying.querySelector(".mobile-player-progress-line")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mobile pause" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mobile pause" }));
+    fireEvent.click(screen.getByRole("button", { name: "More mobile receiver controls" }));
+    expect(screen.getByTestId("mobile-player-control-tray")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mobile track progress")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mobile volume")).toBeInTheDocument();
+    expect(screen.getByTestId("mobile-player-control-tray").querySelector('[aria-label="Save playing track"]')).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mobile mute" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mobile next track" }));
+    await waitFor(() => expect(screen.getAllByText("Second Signal").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: "Mobile previous track" }));
+    await waitFor(() => expect(screen.getAllByText("Tuned Frequency").length).toBeGreaterThan(0));
+    fireEvent.change(screen.getByLabelText("Mobile volume"), { target: { value: "0.4" } });
+    expect(screen.getByLabelText("Mobile volume")).toHaveValue("0.4");
+    fireEvent.change(screen.getByLabelText("Mobile track progress"), { target: { value: "120" } });
+    expect(screen.getByRole("navigation", { name: "Mobile navigation" })).toHaveClass("mobile-station-nav");
+    expect(screen.getByTestId("launch-home")).toHaveClass("launch-home--receiver-safe", "launch-home--compact");
 
     fireEvent.click(screen.getByRole("button", { name: "Search tab" }));
     expect(screen.getByText("Search for songs, artists, albums, or playlists.")).toBeInTheDocument();
-    expect(screen.getByText("Receiver idle")).toBeInTheDocument();
+    expect(screen.getAllByText("Receiver idle").length).toBeGreaterThan(0);
     const searchInput = screen.getByLabelText("Search the music archive");
     fireEvent.change(searchInput, { target: { value: "A.R. Rahman" } });
     fireEvent.submit(searchInput.closest("form")!);
@@ -346,5 +484,18 @@ describe("Home archive recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close full-screen player" }));
     fireEvent.click(screen.getByRole("button", { name: "Library tab" }));
     expect(screen.getByText(/160kbps/i)).toBeInTheDocument();
+  });
+
+  it("expands a matching live launch-data shelf in place when Show all is selected", () => {
+    mockUseQuery.mockReturnValue({ data: discovery(), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    mockLaunchUseQuery.mockReturnValue({ data: { trendingSongs: [recoveredTrack, secondTrack, tunedTrack], artists: [], collections: [], radio: [] }, isLoading: false, error: null });
+    render(<Home />);
+
+    const songShelfShowAll = screen.getAllByRole("button", { name: "Show all" })[0]!;
+    expect(songShelfShowAll).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(songShelfShowAll);
+    expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+    expect(mockTrendingUseQuery).not.toHaveBeenCalled();
+    expect(screen.queryByText("Search for songs, artists, albums, or playlists.")).not.toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { getDailyTop10 } from "./itunes";
+import { getLaunchHome, loadLaunchQueue } from "./launch";
 import { loadCollectionTracks, searchDiscovery } from "./saavn";
 import { z } from "zod";
 
@@ -29,6 +30,10 @@ export const appRouter = router({
   }),
   trending: router({
     dailyTop10: publicProcedure.query(() => getDailyTop10()),
+  }),
+  launch: router({
+    home: publicProcedure.query(() => getLaunchHome()),
+    queue: publicProcedure.input(z.object({ kind: z.enum(["artist", "radio"]), id: z.string().trim().min(1).max(120), title: z.string().trim().min(1).max(160), language: z.string().trim().max(40).default("hindi") })).query(({ input }) => loadLaunchQueue(input)),
   }),
 
   // TODO: add feature routers here, e.g.
