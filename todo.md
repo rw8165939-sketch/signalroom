@@ -140,6 +140,12 @@
 - [x] Verify a 390px viewport can open the full-player overlay with artwork, title, queue, and transfer controls available.
 - [x] Capture and review the open mobile full-player at 390px width for balanced artwork and unclipped copy.
 - [x] Record the actual 390px open-overlay screenshot evidence before publication.
-- [ ] Verify the latest Netlify deployment configuration and packaged source contents.
-- [ ] Create a refreshed GitHub-and-Netlify deployment ZIP with the mobile full-player correction.
-- [ ] Provide Chromebook commands to replace the project files, commit, and push the update.
+- [x] Verify the latest Netlify deployment configuration and packaged source contents.
+- [x] Create a refreshed GitHub-and-Netlify deployment ZIP with the mobile full-player correction.
+- [x] Provide Chromebook commands to replace the project files, commit, and push the update.
+- [x] Preserve the active audio stream and receiver state while switching Home, Search, Library, and History sections.
+- [x] Keep all compact mobile player controls visible when a song title is long.
+- [x] Add regression coverage for section switching during playback and long-title mobile receiver control reachability.
+- [ ] Verify the deployment source includes the latest continuous-playback and mobile control fixes.
+- [ ] Create a refreshed Netlify deployment ZIP containing the latest checkpoint source.
+- [ ] Provide the updated Chromebook copy, commit, and push command for the refreshed ZIP.

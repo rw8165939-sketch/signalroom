@@ -385,7 +385,6 @@ describe("Home archive recovery", () => {
     expect(screen.getByText("1 saved")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Home" }));
-    fireEvent.click(screen.getByRole("button", { name: /Tuned Frequency/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Open player/i }));
     expect(screen.getByText("Up next")).toBeInTheDocument();
@@ -463,18 +462,20 @@ describe("Home archive recovery", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Search tab" }));
     expect(screen.getByText("Search for songs, artists, albums, or playlists.")).toBeInTheDocument();
-    expect(screen.getAllByText("Receiver idle").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent("Tuned Frequency");
+    expect(screen.getByRole("button", { name: "Mobile pause" })).toBeInTheDocument();
     const searchInput = screen.getByLabelText("Search the music archive");
     fireEvent.change(searchInput, { target: { value: "A.R. Rahman" } });
     fireEvent.submit(searchInput.closest("form")!);
     expect(screen.getByText(/Results for “A.R. Rahman”/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Library tab" }));
     expect(screen.getByRole("heading", { name: "Saved signals" })).toBeInTheDocument();
+    expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent("Tuned Frequency");
     fireEvent.click(screen.getByRole("button", { name: "History tab" }));
     expect(screen.getByRole("heading", { name: "Listening history" })).toBeInTheDocument();
+    expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent("Tuned Frequency");
 
     fireEvent.click(screen.getByRole("button", { name: "Home tab" }));
-    fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Tuned Frequency" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Open player/i }));
     expect(screen.getByText("Signal/Room · Full receiver")).toBeInTheDocument();
@@ -484,6 +485,31 @@ describe("Home archive recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close full-screen player" }));
     fireEvent.click(screen.getByRole("button", { name: "Library tab" }));
     expect(screen.getByText(/160kbps/i)).toBeInTheDocument();
+  });
+
+  it("keeps a long active title and all compact receiver controls available across section switches", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
+    mockUseQuery.mockReturnValue({ data: discovery([longMobileTrack]), isLoading: false, isFetching: false, error: null, refetch: mockRefetch });
+    mockTrendingUseQuery.mockReturnValue({ data: [longMobileTrack, secondTrack], isLoading: false, isFetching: false, error: null });
+    mockLaunchUseQuery.mockReturnValue({ data: { trendingSongs: [longMobileTrack, secondTrack], artists: [], collections: [], radio: [] }, isLoading: false, error: null });
+
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: /Play signal/i }));
+    await waitFor(() => expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent(longMobileTrack.title));
+
+    const mobileNowPlaying = screen.getByTestId("mobile-now-playing");
+    expect(mobileNowPlaying.querySelector(".mobile-player-title")).toHaveTextContent(longMobileTrack.title);
+    expect(mobileNowPlaying.querySelector(".mobile-player-title")).toHaveAttribute("title", longMobileTrack.title);
+    expect(mobileNowPlaying.querySelector('[aria-label="More mobile receiver controls"]')).toBeInTheDocument();
+    expect(mobileNowPlaying.querySelector('[aria-label="Open full-screen player"]')).toBeInTheDocument();
+    expect(mobileNowPlaying.querySelector('[aria-label="Mobile pause"]')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Search tab" }));
+    expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent(longMobileTrack.title);
+    fireEvent.click(screen.getByRole("button", { name: "Library tab" }));
+    expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent(longMobileTrack.title);
+    fireEvent.click(screen.getByRole("button", { name: "History tab" }));
+    expect(screen.getByTestId("mobile-now-playing")).toHaveTextContent(longMobileTrack.title);
   });
 
   it("expands a matching live launch-data shelf in place when Show all is selected", () => {

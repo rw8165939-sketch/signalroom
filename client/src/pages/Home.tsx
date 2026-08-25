@@ -111,6 +111,7 @@ export default function Home() {
   const [launchQueueTarget, setLaunchQueueTarget] = useState<{ kind: "artist" | "radio"; card: LaunchShelfCard } | null>(null);
   const [artistPlaylistTarget, setArtistPlaylistTarget] = useState<LaunchShelfCard | null>(null);
   const [radioPlaylistTarget, setRadioPlaylistTarget] = useState<LaunchShelfCard | null>(null);
+  const [playbackQueue, setPlaybackQueue] = useState<Track[]>([]);
   const [expandedLaunchShelves, setExpandedLaunchShelves] = useState<Record<LaunchShelfKey, boolean>>({ songs: false, artists: false, collections: false, radio: false });
   const openedCollectionRef = useRef("");
   const appliedLaunchQueueRef = useRef("");
@@ -144,7 +145,9 @@ export default function Home() {
   const isSearching = Boolean(submittedSearch) && (isSearchTransitioning || (!archiveSearch.data && (archiveSearch.isLoading || archiveSearch.isFetching)));
   const searchError = !isSearchTransitioning && submittedSearch ? archiveSearch.error?.message ?? "" : "";
   const homeTracks = launchHome.data?.trendingSongs ?? [];
-  const fullPlayerReview = import.meta.env.DEV && new URLSearchParams(window.location.search).get("review") === "full-player";
+  const playerReview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get("review") : null;
+  const fullPlayerReview = playerReview === "full-player";
+  const mobilePlayerReview = playerReview === "mobile-player";
   const launchQueueFeedback = launchQueueTarget ? {
     label: launchQueueTarget.card.title,
     kind: launchQueueTarget.kind,
@@ -153,7 +156,7 @@ export default function Home() {
     source: launchQueue.data?.source ?? null,
   } : null;
   const activeSource = view === "home" ? (artistQueue.length ? artistQueue : homeTracks) : view === "artist-playlist" || view === "radio-playlist" ? artistQueue : view === "library" ? Object.values(savedTracks) : view === "history" ? historyTracks : collectionTracks.length ? collectionTracks : artistQueue.length ? artistQueue : tracks;
-  const queue = useMemo(() => activeSource, [activeSource]);
+  const queue = useMemo(() => playbackQueue.length ? playbackQueue : activeSource, [activeSource, playbackQueue]);
   const activeIndex = queue.findIndex(track => track.id === currentTrack?.id);
   const trackDuration = currentTrack?.duration || 0;
   const playbackDuration = trackDuration;
@@ -176,10 +179,10 @@ export default function Home() {
   };
 
   useEffect(() => {
-    if (!fullPlayerReview || currentTrack) return;
-    setCurrentTrack(homeTracks[0] ?? FULL_PLAYER_REVIEW_TRACK);
-    setIsPlayerOpen(true);
-  }, [currentTrack, fullPlayerReview, homeTracks]);
+    if ((!fullPlayerReview && !mobilePlayerReview) || currentTrack) return;
+    setCurrentTrack(mobilePlayerReview ? { ...FULL_PLAYER_REVIEW_TRACK, title: "Alaakaa Loova (From OM Chapter 1: Udhiram — The Blood Wood) [Hindi]" } : homeTracks[0] ?? FULL_PLAYER_REVIEW_TRACK);
+    setIsPlayerOpen(fullPlayerReview);
+  }, [currentTrack, fullPlayerReview, homeTracks, mobilePlayerReview]);
 
   useEffect(() => { window.localStorage.setItem("signal-room:saved", JSON.stringify(savedTracks)); }, [savedTracks]);
   useEffect(() => { window.localStorage.setItem("signal-room:history", JSON.stringify(historyTracks)); }, [historyTracks]);
@@ -252,7 +255,8 @@ export default function Home() {
     setHistoryTracks(existing => [track, ...existing.filter(item => item.id !== track.id)].slice(0, 50));
   }
 
-  function selectTrack(track: Track, shouldPlay = true) {
+  function selectTrack(track: Track, shouldPlay = true, sourceQueue: Track[] = activeSource) {
+    setPlaybackQueue(sourceQueue.some(item => item.id === track.id) ? sourceQueue : [track]);
     setCurrentTrack(track);
     rememberTrack(track);
     setIsPlaying(shouldPlay);
@@ -323,7 +327,6 @@ export default function Home() {
 
   function startSearch(term: string) {
     if (term === submittedSearch) return;
-    clearReceiver();
     setCollectionTarget(null);
     setPlaylistDetail(null);
     setArtistTarget(null);
@@ -337,6 +340,7 @@ export default function Home() {
 
   function clearReceiver() {
     audioRef.current?.pause();
+    setPlaybackQueue([]);
     setCurrentTrack(null);
     setIsPlaying(false);
     setElapsed(0);
@@ -362,7 +366,7 @@ export default function Home() {
     const nextQueue = matchingTracks.length ? matchingTracks : tracks;
     setArtistTarget(item);
     setArtistQueue(nextQueue);
-    if (nextQueue[0]) selectTrack(nextQueue[0]);
+    if (nextQueue[0]) selectTrack(nextQueue[0], true, nextQueue);
   }
 
   function openLaunchQueue(kind: "artist" | "radio", card: LaunchShelfCard) {
@@ -395,7 +399,7 @@ export default function Home() {
     setActiveProgramme(programme.id);
     setFrequency(programme.frequency);
     setView("home");
-    if (candidate) selectTrack(candidate);
+    if (candidate) selectTrack(candidate, true, homeTracks);
   }
 
   function tuneFrequency(nextFrequency: number) {
@@ -441,7 +445,6 @@ export default function Home() {
   }
 
   function goTo(nextView: View) {
-    if (nextView !== view) clearReceiver();
     if (nextView !== "search") {
       setCollectionTarget(null);
       setPlaylistDetail(null);
@@ -638,7 +641,7 @@ function PlayerDeck({ currentTrack, isPlaying, saved, elapsed, duration, progres
 
 function MobilePlayerReceiver({ currentTrack, isPlaying, saved, elapsed, duration, progress, volume, onPlay, onPrevious, onNext, onSave, onProgress, onVolume, onExpand }: { currentTrack: Track | null; isPlaying: boolean; saved: boolean; elapsed: number; duration: number; progress: number; volume: number; onPlay: () => void; onPrevious: () => void; onNext: () => void; onSave: () => void; onProgress: (next: number) => void; onVolume: (next: number) => void; onExpand: () => void }) {
   const [showControls, setShowControls] = useState(false);
-  return <div className="mobile-player-receiver" data-testid="mobile-now-playing" aria-label="Mobile now playing"><div className="mobile-player-primary"><button onClick={onExpand} className="mobile-player-open"><TrackArtwork track={currentTrack} className="h-9 w-9 shrink-0 object-cover" /><span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#f3ecde]">{currentTrack?.title || "Receiver idle"}</span><span className="block truncate text-[10px] text-[#9e978b]">{currentTrack?.artist || "Choose a signal"}</span></span></button><div className="mobile-player-quick-controls"><button onClick={() => setShowControls(open => !open)} className="track-action" aria-label="More mobile receiver controls" aria-expanded={showControls}><ListMusic size={15} /></button><button onClick={onExpand} className="track-action" aria-label="Open full-screen player"><Maximize2 size={15} /></button><button onClick={onPlay} className="mobile-play-toggle" aria-label={isPlaying ? "Mobile pause" : "Mobile play"} disabled={!currentTrack}>{isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button></div><span className="mobile-player-progress-line" style={{ "--range-progress": `${progress}%` } as React.CSSProperties} /></div>{showControls && <div className="mobile-player-control-tray" data-testid="mobile-player-control-tray"><div className="mobile-player-tray-actions"><button onClick={onPrevious} className="transport-icon" aria-label="Mobile previous track"><SkipBack size={17} fill="currentColor" /></button><button onClick={onNext} className="transport-icon" aria-label="Mobile next track"><SkipForward size={17} fill="currentColor" /></button><button onClick={onSave} className="transport-icon" aria-label="Save playing track"><Heart size={16} fill={saved ? "currentColor" : "none"} className={saved ? "text-[#ee6b3a]" : ""} /></button><button onClick={() => onVolume(volume > 0 ? 0 : 0.82)} className="transport-icon" aria-label="Mobile mute">{volume > 0 ? <Volume2 size={16} /> : <VolumeX size={16} />}</button></div><div className="mobile-player-tray-progress"><span>{secondsToClock(elapsed)}</span><input aria-label="Mobile track progress" className="signal-range min-w-0 flex-1" type="range" min="0" max={duration || 1} value={elapsed} style={{ "--range-progress": `${progress}%` } as React.CSSProperties} onChange={event => onProgress(Number(event.target.value))} /><span>{secondsToClock(duration)}</span></div><input aria-label="Mobile volume" className="signal-range mobile-player-volume-range" type="range" min="0" max="1" step="0.01" value={volume} style={{ "--range-progress": `${volume * 100}%` } as React.CSSProperties} onChange={event => onVolume(Number(event.target.value))} /></div>}</div>;
+  return <div className="mobile-player-receiver" data-testid="mobile-now-playing" aria-label="Mobile now playing"><div className="mobile-player-primary"><button onClick={onExpand} className="mobile-player-open"><TrackArtwork track={currentTrack} className="h-9 w-9 shrink-0 object-cover" /><span className="mobile-player-text min-w-0"><span className="mobile-player-title block text-xs font-semibold text-[#f3ecde]" title={currentTrack?.title || "Receiver idle"}>{currentTrack?.title || "Receiver idle"}</span><span className="mobile-player-artist block text-[10px] text-[#9e978b]" title={currentTrack?.artist || "Choose a signal"}>{currentTrack?.artist || "Choose a signal"}</span></span></button><div className="mobile-player-quick-controls"><button onClick={() => setShowControls(open => !open)} className="track-action" aria-label="More mobile receiver controls" aria-expanded={showControls}><ListMusic size={15} /></button><button onClick={onExpand} className="track-action" aria-label="Open full-screen player"><Maximize2 size={15} /></button><button onClick={onPlay} className="mobile-play-toggle" aria-label={isPlaying ? "Mobile pause" : "Mobile play"} disabled={!currentTrack}>{isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}</button></div><span className="mobile-player-progress-line" style={{ "--range-progress": `${progress}%` } as React.CSSProperties} /></div>{showControls && <div className="mobile-player-control-tray" data-testid="mobile-player-control-tray"><div className="mobile-player-tray-actions"><button onClick={onPrevious} className="transport-icon" aria-label="Mobile previous track"><SkipBack size={17} fill="currentColor" /></button><button onClick={onNext} className="transport-icon" aria-label="Mobile next track"><SkipForward size={17} fill="currentColor" /></button><button onClick={onSave} className="transport-icon" aria-label="Save playing track"><Heart size={16} fill={saved ? "currentColor" : "none"} className={saved ? "text-[#ee6b3a]" : ""} /></button><button onClick={() => onVolume(volume > 0 ? 0 : 0.82)} className="transport-icon" aria-label="Mobile mute">{volume > 0 ? <Volume2 size={16} /> : <VolumeX size={16} />}</button></div><div className="mobile-player-tray-progress"><span>{secondsToClock(elapsed)}</span><input aria-label="Mobile track progress" className="signal-range min-w-0 flex-1" type="range" min="0" max={duration || 1} value={elapsed} style={{ "--range-progress": `${progress}%` } as React.CSSProperties} onChange={event => onProgress(Number(event.target.value))} /><span>{secondsToClock(duration)}</span></div><input aria-label="Mobile volume" className="signal-range mobile-player-volume-range" type="range" min="0" max="1" step="0.01" value={volume} style={{ "--range-progress": `${volume * 100}%` } as React.CSSProperties} onChange={event => onVolume(Number(event.target.value))} /></div>}</div>;
 }
 
 function FullPlayer({ currentTrack, queue, isPlaying, elapsed, duration, progress, volume, onClose, onPlay, onPrevious, onNext, onSelectTrack, onProgress, onVolume, onOpenDownload }: { currentTrack: Track | null; queue: Track[]; isPlaying: boolean; elapsed: number; duration: number; progress: number; volume: number; onClose: () => void; onPlay: () => void; onPrevious: () => void; onNext: () => void; onSelectTrack: (track: Track) => void; onProgress: (next: number) => void; onVolume: (next: number) => void; onOpenDownload: () => void }) {
